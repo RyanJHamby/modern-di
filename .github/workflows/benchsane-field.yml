@@ -1,0 +1,43 @@
+name: benchsane field test
+# Field test of benchsane (github.com/RyanJHamby/benchsane) as a drop-in for this project's
+# github-action-benchmark step. Fork-only; nothing here runs upstream.
+on:
+  workflow_dispatch:
+    inputs:
+      aa:
+        description: run the base against itself (A/A)
+        type: boolean
+        default: false
+      base:
+        description: baseline ref
+        default: origin/main
+  pull_request:
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13 && uv python pin 3.13
+      - id: bs
+        uses: RyanJHamby/benchsane@main
+        with:
+          tool: pytest
+          output-file-path: output.json
+          run: uv run --no-sync pytest benchmarks/ --ignore=benchmarks/comparative --benchmark-only --benchmark-json=output.json -q
+          setup: uv sync --all-extras --group lint
+          base: ${{ inputs.base || github.event.pull_request.base.sha }}
+          aa: ${{ inputs.aa || false }}
+          max-minutes: 30
+          fail-on-alert: true
+      - if: always()
+        name: Print the report into the log
+        env:
+          REPORT: ${{ steps.bs.outputs.report }}
+          JSON: ${{ steps.bs.outputs.json }}
+        run: |
+          cat "$REPORT" || true
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('ELAPSED', d['elapsed_seconds'], 'BLOCKS', d['design']['blocks'], 'COUNTS', d['counts'])" "$JSON" || true
