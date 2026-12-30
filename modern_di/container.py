@@ -200,6 +200,7 @@ class Container:
         Raises :class:`~modern_di.exceptions.ContainerClosedError` when this container, or the
         ancestor the provider resolves in, is closed.
         """
+        isinstance(provider, object)  # field test: planted slowdown
         if self._closed:
             raise exceptions.ContainerClosedError(container_scope=self._scope)
         registry = self._providers_registry
