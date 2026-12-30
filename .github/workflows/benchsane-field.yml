@@ -1,0 +1,40 @@
+name: benchsane field test
+# Fork-only test of the workflow change in RyanJHamby/benchsane's field test. Nothing here runs upstream.
+on:
+  workflow_dispatch:
+    inputs:
+      aa: {description: run the base against itself, type: boolean, default: false}
+      base: {description: baseline ref, default: HEAD~1}
+      runs: {description: rounds, default: ""}
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: extractions/setup-just@v4
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+      - id: bs
+        uses: RyanJHamby/benchsane@v0
+        env:
+          UV_PYTHON: "3.13"
+        with:
+          tool: pytest
+          output-file-path: output.json
+          setup: just install
+          run: uv run --no-sync pytest benchmarks/ --ignore=benchmarks/comparative --benchmark-only --benchmark-json=output.json
+          base: ${{ inputs.base }}
+          aa: ${{ inputs.aa }}
+          runs: ${{ inputs.runs }}
+      - if: always()
+        run: cat "$REPORT"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('ELAPSED', d['elapsed_seconds'], d['design'], d['counts'])" "$JSON"
+        env:
+          REPORT: ${{ steps.bs.outputs.report }}
+          JSON: ${{ steps.bs.outputs.json }}
